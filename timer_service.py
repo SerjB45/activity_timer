@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import sys
 import time
 from datetime import date, timedelta
 from typing import Callable
@@ -32,11 +31,17 @@ class TimerService:
         stats: Stats,
         on_sound: Callable[[], None],
         on_error: Callable[[str], None] | None = None,
+        stats_save_callback: Callable[[], None] | None = None,
+        settings_save_callback: Callable[[], None] | None = None,
     ) -> None:
         self._settings = settings
         self._stats = stats
         self._on_sound = on_sound
         self._on_error = on_error or (lambda msg: logger.error("%s", msg))
+        self._stats_save_callback = stats_save_callback or (
+            lambda: StatsRepository.save(self._stats)
+        )
+        self._settings_save_callback = settings_save_callback
 
         self._phase: Phase = "work"
         self._remaining: float = settings.work_minutes * 60.0
@@ -154,10 +159,14 @@ class TimerService:
         """Обновить настройки (только если таймер не запущен).
 
         Возвращает True при успехе, False если валидация не пройдена.
+        При успехе настройки сохраняются.
         """
         if self._running:
             return False
-        return self._validate_and_apply(work_minutes, rest_minutes)
+        if not self._validate_and_apply(work_minutes, rest_minutes):
+            return False
+        self._save_settings()
+        return True
 
     def start_with_validation(
         self, work_minutes: int, rest_minutes: int
@@ -165,11 +174,13 @@ class TimerService:
         """Запустить таймер с валидацией настроек.
 
         Возвращает True при успехе, False если валидация не пройдена.
+        При успехе настройки сохраняются.
         """
         if self._running:
             return False
         if not self._validate_and_apply(work_minutes, rest_minutes):
             return False
+        self._save_settings()
         self._do_start()
         return True
 
@@ -243,8 +254,12 @@ class TimerService:
                 self._save_stats(now)
 
     def _save_stats(self, now: float | None = None) -> None:
-        StatsRepository.save(self._stats)
+        self._stats_save_callback()
         self._last_stats_save_at = time.monotonic() if now is None else now
+
+    def _save_settings(self) -> None:
+        if self._settings_save_callback is not None:
+            self._settings_save_callback()
 
     def _finish_phase(self) -> None:
         self._on_sound()
@@ -267,7 +282,7 @@ class TimerService:
         running = self._running
         paused = self._paused
 
-        # Теущее состояние активности
+        # Текущее состояние активности
         if not running:
             activity_text = "ГОТОВ К РАБОТЕ"
         elif paused:
@@ -337,16 +352,3 @@ class TimerService:
             [v for _, v in values],
             [d for d, _ in values],
         ))
-
-
-def play_sound() -> None:
-    """Воспроизвести звук уведомления."""
-    try:
-        if sys.platform == "win32":
-            import winsound
-            winsound.MessageBeep(winsound.MB_OK)
-        else:
-            # Fallback для tkinter — bell() вызывается из UI
-            pass
-    except Exception:
-        logger.warning("Не удалось воспроизвести звук", exc_info=True)

@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-import logging
-import sys
 import tkinter as tk
 from tkinter import messagebox, ttk
 
 from models import Settings, Stats
+from sound import play_sound
+from storage import SettingsRepository, StatsRepository
 from theme import Styles, Theme
 from timer_service import TimerService
 from ui.stats_tab import StatsTab
@@ -62,8 +62,8 @@ class MainWindow:
         self._timer_tab = TimerTab(self._notebook)
         self._stats_tab = StatsTab(self._notebook)
 
-        self._notebook.add(self._timer_tab._outer, text="⏱  Таймер")
-        self._notebook.add(self._stats_tab._outer, text="▥  Статистика")
+        self._notebook.add(self._timer_tab.outer, text="⏱  Таймер")
+        self._notebook.add(self._stats_tab.outer, text="▥  Статистика")
 
         self._footer_label = tk.Label(
             self.root, text="✓ Готов к работе",
@@ -98,6 +98,10 @@ class MainWindow:
             stats=self._stats,
             on_sound=self._play_sound,
             on_error=self._on_error,
+            stats_save_callback=lambda: StatsRepository.save(self._stats),
+            settings_save_callback=lambda: SettingsRepository.save(
+                self._settings
+            ),
         )
 
         self._timer_tab.initialize(self._timer_service, self._footer_label)
@@ -125,19 +129,12 @@ class MainWindow:
         messagebox.showerror("Ошибка настроек", message)
 
     def _play_sound(self) -> None:
-        try:
-            if sys.platform == "win32":
-                import winsound
-                winsound.MessageBeep(winsound.MB_OK)
-            else:
-                self.root.bell()
-        except (OSError, RuntimeError, tk.TclError):
-            logging.getLogger(__name__).warning(
-                "Не удалось воспроизвести звук", exc_info=True)
+        play_sound(self._root)
 
     def _on_close(self) -> None:
         if self._timer_service:
             self._timer_service.stop()
+            SettingsRepository.save(self._settings)
         self.root.destroy()
 
     def mainloop(self) -> None:

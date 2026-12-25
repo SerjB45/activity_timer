@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import math
+import os
+import tempfile
 from pathlib import Path
 
 from models import DayStats, Settings, Stats
@@ -33,15 +35,33 @@ def _load_json(path: Path, default: dict) -> dict:
 
 
 def _save_json(path: Path, data: dict) -> bool:
-    """Безопасное сохранение JSON. Возвращает True при успехе."""
+    """Атомарное сохранение JSON (через temp-файл + rename).
+
+    Возвращает True при успехе. Атомарность защищает от повреждения
+    данных при краше приложения во время записи.
+    """
     try:
-        path.write_text(
-            json.dumps(data, ensure_ascii=False, indent=2),
+        parent = path.parent
+        parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
             encoding="utf-8",
-        )
+            dir=parent,
+            suffix=".tmp",
+            delete=False,
+        ) as tmp:
+            tmp.write(json.dumps(data, ensure_ascii=False, indent=2))
+            tmp_path = Path(tmp.name)
+
+        os.replace(tmp_path, path)
         return True
     except OSError as exc:
         logger.error("Не удалось сохранить %s: %s", path.name, exc)
+        # Удалить temp-файл при ошибке
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except OSError:
+            pass
         return False
 
 

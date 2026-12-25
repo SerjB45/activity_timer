@@ -11,6 +11,11 @@ from timer_service import TimerService
 class StatsTab:
     """UI вкладка статистики."""
 
+    @property
+    def outer(self) -> tk.Frame:
+        """Внешний контейнер вкладки (публичный интерфейс)."""
+        return self._outer
+
     def __init__(self, parent: tk.Widget) -> None:
         self._parent = parent
         self._service: TimerService | None = None
@@ -20,27 +25,26 @@ class StatsTab:
                         date], ...], int, int
         ] | None = None
 
+        self._outer = tk.Frame(self._parent, bg=Theme.BG)
         self._build_tab()
 
     def initialize(self, service: TimerService) -> None:
         self._service = service
 
     def _build_tab(self) -> None:
-        outer = tk.Frame(self._parent, bg=Theme.BG)
-        self._outer = outer
-        outer.pack(fill="both", expand=True, padx=12, pady=12)
+        self._outer.pack(fill="both", expand=True, padx=12, pady=12)
 
         tk.Label(
-            outer, text="Статистика за сегодня", bg=Theme.BG, fg=Theme.TEXT,
-            font=("Segoe UI", 19, "bold"),
+            self._outer, text="Статистика за сегодня", bg=Theme.BG,
+            fg=Theme.TEXT, font=("Segoe UI", 19, "bold"),
         ).pack(anchor="w", pady=(0, 4))
         self._date_label = tk.Label(
-            outer, text="", bg=Theme.BG, fg=Theme.MUTED,
+            self._outer, text="", bg=Theme.BG, fg=Theme.MUTED,
             font=("Segoe UI", 10),
         )
         self._date_label.pack(anchor="w", pady=(0, 16))
 
-        cards = tk.Frame(outer, bg=Theme.BG)
+        cards = tk.Frame(self._outer, bg=Theme.BG)
         cards.pack(fill="x")
         self._cycle_value = self._stat_card(
             cards, "Завершённые циклы", Theme.GREEN, 0
@@ -53,18 +57,18 @@ class StatsTab:
         )
 
         tk.Label(
-            outer, text="Последние 7 дней • завершённые циклы",
+            self._outer, text="Последние 7 дней • завершённые циклы",
             bg=Theme.BG, fg=Theme.TEXT, font=("Segoe UI", 11, "bold"),
         ).pack(anchor="w", pady=(22, 8))
 
         self._week_chart = tk.Canvas(
-            outer, height=190, bg=Theme.PANEL,
+            self._outer, height=190, bg=Theme.PANEL,
             highlightthickness=0, bd=0,
         )
         self._week_chart.pack(fill="both", expand=True)
 
         tk.Label(
-            outer,
+            self._outer,
             text="Статистика сохраняется автоматически.",
             bg=Theme.BG, fg=Theme.MUTED, wraplength=760, justify="left",
             font=("Segoe UI", 9),
