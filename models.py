@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from typing import Literal
 
+from config import DEFAULT_REST_MINUTES, DEFAULT_WORK_MINUTES
 
 Phase = Literal["work", "rest"]
 
@@ -13,8 +14,8 @@ Phase = Literal["work", "rest"]
 class Settings:
     """Настройки таймера."""
 
-    work_minutes: int = 25
-    rest_minutes: int = 5
+    work_minutes: int = DEFAULT_WORK_MINUTES
+    rest_minutes: int = DEFAULT_REST_MINUTES
 
 
 @dataclass

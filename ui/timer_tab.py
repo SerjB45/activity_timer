@@ -19,6 +19,7 @@ class TimerTab:
         self._parent = parent
         self._service: TimerService | None = None
         self._footer_label: tk.Label | None = None
+        self._settings_debounce_id: int | None = None
 
         self._build_tab()
 
@@ -29,6 +30,11 @@ class TimerTab:
         self._footer_label = footer_label
         self._refresh_settings_ui()
         self._set_settings_enabled(True)
+
+    @property
+    def outer(self) -> tk.Frame:
+        """Внешний контейнер вкладки (публичный интерфейс)."""
+        return self._outer
 
     def _build_tab(self) -> None:
         outer = tk.Frame(self._parent, bg=Theme.BG)
@@ -99,7 +105,7 @@ class TimerTab:
         )
         self._phase_detail.pack(pady=(0, 14))
 
-        # Кнопки 
+        # Кнопки
         buttons = tk.Frame(outer, bg=Theme.BG)
         buttons.pack()
 
@@ -130,7 +136,7 @@ class TimerTab:
         )
         self._stop_button.pack(side="left", padx=5)
 
-        # Строка текущейстатистики
+        # Строка текущей статистики
         summary = tk.Frame(outer, bg=Theme.PANEL, padx=18, pady=12)
         summary.pack(fill="x", pady=(18, 0))
         self._cycle_label = tk.Label(
@@ -165,6 +171,19 @@ class TimerTab:
             return None
 
     def _on_settings_change(self, _event=None) -> None:
+        if self._service and not self._service.running:
+            # Debounce: отменить предыдущий отложенный вызов
+            if self._settings_debounce_id is not None:
+                self._parent.after_cancel(self._settings_debounce_id)
+                self._settings_debounce_id = None
+
+            self._settings_debounce_id = self._parent.after(
+                300, self._apply_settings
+            )
+
+    def _apply_settings(self) -> None:
+        """Применить настройки с debounce."""
+        self._settings_debounce_id = None
         if self._service and not self._service.running:
             values = self._read_settings()
             if values is not None:

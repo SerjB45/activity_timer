@@ -7,17 +7,6 @@ from config import STATS_SAVE_INTERVAL_SECONDS
 from timer_service import TimerService
 
 
-_stats_save_patcher = patch("timer_service.StatsRepository.save")
-
-
-def setUpModule() -> None:
-    _stats_save_patcher.start()
-
-
-def tearDownModule() -> None:
-    _stats_save_patcher.stop()
-
-
 def _make_service(
     work_minutes: int = 25,
     rest_minutes: int = 5,
@@ -25,6 +14,8 @@ def _make_service(
     """Создать TimerService с mock-коллбэками."""
     on_sound = MagicMock()
     on_error = MagicMock()
+    stats_save = MagicMock()
+    settings_save = MagicMock()
 
     service = TimerService(
         settings=Settings(work_minutes=work_minutes,
@@ -32,6 +23,8 @@ def _make_service(
         stats=Stats(),
         on_sound=on_sound,
         on_error=on_error,
+        stats_save_callback=stats_save,
+        settings_save_callback=settings_save,
     )
     service._on_sound = on_sound
     service._on_error = on_error
@@ -184,24 +177,34 @@ class TestTimerServiceValidation(unittest.TestCase):
         self.assertTrue(result)
         self.assertEqual(service.settings.work_minutes, 30)
         self.assertEqual(service.settings.rest_minutes, 10)
+        service._settings_save_callback.assert_called_once()
 
-    def test_update_settings_rejected_when_running(self) -> None:
+    def test_update_settings_saves_on_start(self) -> None:
+        service = _make_service()
+        result = service.start_with_validation(15, 5)
+        self.assertTrue(result)
+        self.assertTrue(service.running)
+        service._settings_save_callback.assert_called_once()
+
+    def test_update_settings_no_save_on_reject(self) -> None:
+        service = _make_service()
+        result = service.update_settings(0, 5)
+        self.assertFalse(result)
+        service._settings_save_callback.assert_not_called()
+
+    def test_update_settings_no_save_when_running(self) -> None:
         service = _make_service()
         service.start()
         result = service.update_settings(30, 10)
         self.assertFalse(result)
+        service._settings_save_callback.assert_not_called()
 
     def test_start_with_validation_rejects_invalid(self) -> None:
         service = _make_service()
         result = service.start_with_validation(0, 5)
         self.assertFalse(result)
         self.assertFalse(service.running)
-
-    def test_start_with_validation_accepts_valid(self) -> None:
-        service = _make_service()
-        result = service.start_with_validation(15, 5)
-        self.assertTrue(result)
-        self.assertTrue(service.running)
+        service._settings_save_callback.assert_not_called()
 
     def test_error_callback_called_on_invalid(self) -> None:
         service = _make_service()
@@ -229,18 +232,17 @@ class TestTimerServiceTick(unittest.TestCase):
         self.assertTrue(state.running)
 
     def test_tick_decreases_remaining(self) -> None:
-        with unittest.mock.patch("timer_service.StatsRepository.save"):
-            service = _make_service(work_minutes=1)
-            service.start()
-            original_remaining = service.remaining
-            # Симулируем небольшую задержку (2 секунды)
-            service._deadline = time.monotonic() - 2
-            # Mock чтобы предотвратить переключение фазы и сохранение
-            with unittest.mock.patch.object(service, "_finish_phase"):
-                state = service.tick()
-            # remaining должен уменьшиться (было 60, стало ~58)
-            self.assertLess(state.remaining, original_remaining)
-            self.assertAlmostEqual(state.remaining, 58, delta=2)
+        service = _make_service(work_minutes=1)
+        service.start()
+        original_remaining = service.remaining
+        # Симулируем небольшую задержку (2 секунды)
+        service._deadline = time.monotonic() - 2
+        # Mock чтобы предотвратить переключение фазы и сохранение
+        with unittest.mock.patch.object(service, "_finish_phase"):
+            state = service.tick()
+        # remaining должен уменьшиться (было 60, стало ~58)
+        self.assertLess(state.remaining, original_remaining)
+        self.assertAlmostEqual(state.remaining, 58, delta=2)
 
     def test_tick_state_activity_text_when_ready(self) -> None:
         service = _make_service()
