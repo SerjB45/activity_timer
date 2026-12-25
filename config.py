@@ -2,6 +2,7 @@ from pathlib import Path
 import sys
 import os
 
+
 # Пути — данные сохраняются в APPDATA пользователя, а не рядом с .exe.
 # Это нужно, потому что при --onefile PyInstaller распакуется во временную
 # папку, которая удаляется после завершения работы.

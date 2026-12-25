@@ -1,6 +1,4 @@
 import logging
-import os
-from pathlib import Path
 
 from config import DATA_DIR
 from storage import SettingsRepository, StatsRepository
